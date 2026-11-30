@@ -5,7 +5,7 @@
 #include <limits.h>
 #include <stdio.h>
 volatile LONG feature_flags[FEATURE_COUNT],capabilities[FEATURE_COUNT];
-volatile LONG multi_count=2,vacuum_distance=3;
+volatile LONG multi_count=2,vacuum_distance=3,aura_radius=3;
 static enum StartupCode backend_error=SV_STARTING;
 static int hook_status;
 enum StartupCode backend_startup_error(void){return backend_error;}
@@ -37,7 +37,7 @@ static struct Target targets[TARGET_COUNT]={
 struct Group {void *entry,*original;int abi;bool conflict,enabled;volatile LONG entry_calls,null_methods;void *volatile sample_method;};
 static struct Group groups[MAX_GROUPS];static int group_count;
 static const void *total_energy,*toughness_value,*weapon_attack_id,*reset_all_cd;
-static bool frame_vacuum_ready;
+static bool frame_vacuum_ready,frame_aura_ready;
 static volatile LONG frame_actions[FEATURE_COUNT];
 static void *from_weapon_field;
 static _Thread_local int hit_depth;
@@ -106,11 +106,43 @@ static bool setup_vacuum(void) {
   vacuum.position&&vacuum.forward&&vacuum.set_position&&vacuum.position_y&&vacuum.set_y&&vacuum.sync&&
   vacuum.terrain&&vacuum.multiply&&vacuum.addition&&vacuum.scalar&&vacuum.health_field&&vacuum.alive_field;
 }
+static void *active_player(void) {
+ bool ok;void *controller=invoke(vacuum.instance,NULL,NULL,&ok);
+ if(!ok||!controller||!api.class_is_assignable_from(vacuum.controller_class,api.object_get_class(controller)))return NULL;
+ void *player=invoke(vacuum.active_player,controller,NULL,&ok);
+ return ok&&is_player(player)?player:NULL;
+}
+static bool actor_alive(void *actor) {
+ void *health=NULL;
+ bool alive=false;
+ api.field_get_value(actor,vacuum.health_field,&health);
+ if(health)api.field_get_value(health,vacuum.alive_field,&alive);
+ return alive;
+}
+enum { MAX_MONSTERS=512 };
+struct MonsterList {
+ void *list;
+ const void *get_count,*get_item;
+ int32_t count;
+};
+static bool monster_count(struct MonsterList *monsters) {
+ bool ok;
+ void *boxed=invoke(monsters->get_count,monsters->list,NULL,&ok);
+ return ok&&read_box(boxed,&monsters->count,sizeof(monsters->count))&&
+        monsters->count>=0&&monsters->count<=MAX_MONSTERS;
+}
+static bool get_monsters(void *module,struct MonsterList *monsters) {
+ bool ok;
+ monsters->list=invoke(vacuum.monsters,module,NULL,&ok);
+ if(!ok||!monsters->list)return false;
+ void *klass=api.object_get_class(monsters->list);
+ monsters->get_count=method0(klass,"get_Count","System.Int32");
+ monsters->get_item=method1(klass,"get_Item","LogicEntity","System.Int32");
+ return monsters->get_count&&monsters->get_item&&monster_count(monsters);
+}
 static void vacuum_update(void *module) {
  static ULONGLONG last;ULONGLONG now=GetTickCount64();if(now-last<100)return;last=now;
- bool ok;void *controller=invoke(vacuum.instance,NULL,NULL,&ok);
- if(!ok||!controller||!api.class_is_assignable_from(vacuum.controller_class,api.object_get_class(controller)))return;
- void *player=invoke(vacuum.active_player,controller,NULL,&ok);if(!ok||!is_player(player))return;
+ bool ok;void *player=active_player();if(!player)return;
  void *player_transform=invoke(vacuum.transform,player,NULL,&ok);if(!ok||!player_transform)return;
  void *position=invoke(vacuum.position,player_transform,NULL,&ok);if(!ok||!position)return;
  void *forward=invoke(vacuum.forward,player_transform,NULL,&ok);if(!ok||!forward)return;
@@ -120,16 +152,11 @@ static void vacuum_update(void *module) {
  void *scaled=invoke(vacuum.multiply,NULL,mul_args,&ok);if(!ok||!scaled)return;
  void *add_args[]={api.object_unbox(position),api.object_unbox(scaled)};
  void *target=invoke(vacuum.addition,NULL,add_args,&ok);if(!ok||!target)return;
- void *list=invoke(vacuum.monsters,module,NULL,&ok);if(!ok||!list)return;
- void *list_class=api.object_get_class(list);
- const void *count_method=method0(list_class,"get_Count","System.Int32");
- const void *item_method=method1(list_class,"get_Item","LogicEntity","System.Int32");
- void *count_box=invoke(count_method,list,NULL,&ok);int32_t count;
- if(!ok||!read_box(count_box,&count,sizeof(count))||count<0||count>512||!item_method)return;
- for(int32_t i=0;i<count;i++) {
-  void *args[]={&i};void *monster=invoke(item_method,list,args,&ok);if(!ok||!is_monster(monster))continue;
-  void *health=NULL;bool alive=false;api.field_get_value(monster,vacuum.health_field,&health);
-  if(!health)continue;api.field_get_value(health,vacuum.alive_field,&alive);if(!alive)continue;
+ struct MonsterList monsters;
+ if(!get_monsters(module,&monsters))return;
+ for(int32_t i=0;i<monsters.count;i++) {
+  void *args[]={&i};void *monster=invoke(monsters.get_item,monsters.list,args,&ok);
+  if(!ok||!is_monster(monster)||!actor_alive(monster))continue;
   void *tr=invoke(vacuum.transform,monster,NULL,&ok);if(!ok||!tr)continue;
   void *old_y=invoke(vacuum.position_y,tr,NULL,&ok);if(!ok||!old_y)continue;
   void *height_args[]={api.object_unbox(target),api.object_unbox(old_y)};
@@ -141,6 +168,91 @@ static void vacuum_update(void *module) {
  }
 }
 
+static struct {
+ const void *distance,*within,*kill;
+} aura;
+static ULONGLONG aura_last_tick;
+
+static bool setup_aura(void) {
+ const char *vectors[]={"TrueSync.TSVector2","TrueSync.TSVector2"};
+ const char *scalars[]={"TrueSync.FP","TrueSync.FP"};
+ const char *kill_args[]={"LogicEntity","UnityEngine.GameObject","HitBox.FeatureFlag","HitBox.HitBoxFeatureData",
+                          "System.Boolean","System.Collections.Generic.IList<System.Int32>","System.Boolean"};
+ aura.distance=find_method(find_class("TrueSync","TSVector2"),"Distance","TrueSync.FP",2,vectors,true);
+ aura.within=find_method(find_class("TrueSync","FP"),"op_LessThanOrEqual","System.Boolean",2,scalars,true);
+ aura.kill=find_method(find_class("","AdventureActor"),"Kill","System.Boolean",7,kill_args,false);
+ if(aura.kill) {
+  void *flags_class=api.class_from_type(api.method_get_param(aura.kill,2));
+  uint32_t alignment=0;
+  if(!flags_class||api.class_value_size(flags_class,&alignment)!=sizeof(uint32_t))aura.kill=NULL;
+ }
+ if(!aura.kill||!aura.distance||!aura.within)log_line("Kill Aura unavailable: combat signatures do not match.");
+ return aura.kill&&aura.distance&&aura.within&&vacuum.controller_class&&vacuum.instance&&vacuum.active_player&&
+        vacuum.transform&&vacuum.position&&vacuum.scalar&&vacuum.monsters&&vacuum.health_field&&vacuum.alive_field;
+}
+
+static void *actor_position(void *actor) {
+ bool ok;
+ void *transform=invoke(vacuum.transform,actor,NULL,&ok);
+ if(!ok||!transform)return NULL;
+ void *position=invoke(vacuum.position,transform,NULL,&ok);
+ return ok&&position?api.object_unbox(position):NULL;
+}
+static bool inside_aura(void *origin,void *radius,void *monster) {
+ void *position=actor_position(monster);
+ if(!position)return false;
+ bool ok;
+ void *points[]={origin,position};
+ void *box=invoke(aura.distance,NULL,points,&ok);
+ void *distance=ok&&box?api.object_unbox(box):NULL;
+ if(!distance)return false;
+ void *limits[]={distance,radius};
+ box=invoke(aura.within,NULL,limits,&ok);
+ bool inside=false;
+ return ok&&read_box(box,&inside,sizeof(inside))&&inside;
+}
+static void aura_update(void *module) {
+ ULONGLONG now=GetTickCount64();
+ if(!module||now-aura_last_tick<200)return;
+ aura_last_tick=now;
+ int32_t units=read_atomic(&aura_radius);
+ if(units<1||units>10)return;
+ void *player=active_player();
+ if(!player||!actor_alive(player))return;
+ void *origin=actor_position(player);
+ if(!origin)return;
+ bool ok;
+ void *units_arg[]={&units};
+ void *box=invoke(vacuum.scalar,NULL,units_arg,&ok);
+ void *radius=ok&&box?api.object_unbox(box):NULL;
+ struct MonsterList monsters;
+ if(!radius||!get_monsters(module,&monsters))return;
+
+ /* Kill can remove or reorder actors synchronously. Walk the live list backwards,
+    recheck its length after each action, and never act twice on the same monster in a pulse. */
+ void *attempted[MAX_MONSTERS];
+ int attempts=0;
+ for(int32_t cursor=monsters.count;cursor>0&&on(KILL_AURA);) {
+  int32_t index=--cursor;
+  void *index_arg[]={&index};
+  void *monster=invoke(monsters.get_item,monsters.list,index_arg,&ok);
+  if(!ok)break;
+  if(monster==player||!is_monster(monster)||!actor_alive(monster))continue;
+  bool duplicate=false;
+  for(int i=0;i<attempts;i++)if(attempted[i]==monster){duplicate=true;break;}
+  if(duplicate||!inside_aura(origin,radius,monster))continue;
+  if(!on(KILL_AURA))break;
+  attempted[attempts++]=monster;
+  uint32_t flags=0;
+  bool scale_effect=true,ignore_time_scale=true,killed=false;
+  void *args[]={player,NULL,&flags,NULL,&scale_effect,NULL,&ignore_time_scale};
+  box=invoke(aura.kill,monster,args,&ok);
+  if(!ok)break;
+  if(read_box(box,&killed,sizeof(killed))&&killed)InterlockedIncrement(&frame_actions[KILL_AURA]);
+  if(!monster_count(&monsters))break;
+  if(cursor>monsters.count)cursor=monsters.count;
+ }
+}
 #include "event.inc"
 
 typedef bool (*HitFn)(void*,void*,int32_t,int32_t,void*,void*,bool*,void*,bool,bool,const void*);
@@ -273,7 +385,10 @@ static void *enter_frame_hook(void *group,const void *method,void *args) {
    bool ok;invoke(reset_all_cd,self,NULL,&ok);
    if(ok)InterlockedIncrement(&frame_actions[NO_COOLDOWN]);
   }
-  if(id==DRIVE&&on(MOB_VACUUM))vacuum_update(self);
+  if(id==DRIVE) {
+   if(on(KILL_AURA))aura_update(self);
+   if(on(MOB_VACUUM))vacuum_update(self);
+  }
   frame_callback_depth--;
  }
  return enter_frame_original(group,method,args);
@@ -288,7 +403,7 @@ bool install_frame_backend(HMODULE game) {
  memcpy(&enter_frame_original,&original,sizeof(original));
  status=MH_EnableHook(entry);
  hook_status=(int)status;
- log_line("FRAME backend: %s; energy, damage, cooldown reset and vacuum; new effects unverified",MH_StatusToString(status));
+ log_line("FRAME backend: %s; energy, damage, cooldown reset, vacuum and kill aura",MH_StatusToString(status));
  if(status!=MH_OK){backend_error=SV_FRAME_ENABLE_FAILED;return false;}
  /* Existing native bridge coverage was unsuccessful in the supplied runtime logs. */
  for(int i=0;i<FEATURE_COUNT;i++)InterlockedExchange(&capabilities[i],0);
@@ -297,6 +412,7 @@ bool install_frame_backend(HMODULE game) {
  InterlockedExchange(&capabilities[MULTI_HIT],targets[REAL_DAMAGE].method!=NULL);
  InterlockedExchange(&capabilities[NO_COOLDOWN],targets[UPDATE_CD].method&&reset_all_cd);
  InterlockedExchange(&capabilities[MOB_VACUUM],targets[DRIVE].method&&frame_vacuum_ready);
+ InterlockedExchange(&capabilities[KILL_AURA],targets[DRIVE].method&&frame_aura_ready);
  for(int i=0;i<FEATURE_COUNT;i++)log_line("FRAME capability %d: %s",i,read_atomic(&capabilities[i])?"enabled for testing":"disabled");
  return true;
 }
@@ -315,7 +431,8 @@ bool initialize_backend(void) {
  from_weapon_field=find_field(find_class("","AdventureActor"),"fromWeaponTemp","AdventureWeapon",true);
  reset_all_cd=method0(find_class("","PlayerSkillCd"),"ResetAllSkillCD","System.Void");
  setup_event();
- bool vacuum_supported=setup_vacuum();frame_vacuum_ready=vacuum_supported;
+ frame_vacuum_ready=setup_vacuum();
+ frame_aura_ready=setup_aura();
  for(int i=0;i<TARGET_COUNT;i++) {
   struct Target *t=&targets[i];void *klass=find_class("",t->type);
   t->method=find_method(klass,t->name,t->ret,t->count,t->params,false);
@@ -338,7 +455,6 @@ bool initialize_backend(void) {
   t->group=g;log_line("RESOLVED %s.%s: MethodInfo=%p entry=%p group=%d",t->type,t->name,t->method,entry,g);
  }
  MH_STATUS status=MH_Initialize();hook_status=(int)status;if(status!=MH_OK){backend_error=SV_MINHOOK_INIT_FAILED;log_line("MinHook init failed: %s",MH_StatusToString(status));return false;}
- (void)vacuum_supported;
  log_line("Native bridge hooks omitted; gameplay uses internal frame backend.");
  return true;
 }

@@ -29,6 +29,80 @@ static unsigned moves,syncs;
 static struct {uint64_t energy,maximum,cooldown;} evskill={5,100,88};
 static struct Box evzero={0x42};static int32_t evscore=10;static int evsync;static bool evtest;
 static const char evfull,evupdate,evsync_method,evscore_method;
+/* Actors share the player's X coordinate so their vertical separation is the
+ * exact Euclidean distance. The mock removes a defeated actor immediately. */
+enum AuraActor { TEST_PLAYER, TEST_NEAR, TEST_EDGE, TEST_FAR, TEST_DEAD, TEST_PROP, TEST_ACTORS };
+static struct {
+ bool active, bool_box, fail_distance, refuse_kill, player_alive;
+ int actors[TEST_ACTORS], count, attempts[TEST_ACTORS], reads;
+ double positions[TEST_ACTORS][2], distance, radius;
+} arena;
+static void *arena_actor(int index) {
+ void *objects[]={player,monster,(void*)22,(void*)23,dead_monster,weapon};
+ assert(index>=0&&index<TEST_ACTORS);
+ return objects[index];
+}
+static int arena_index(void *object) {
+ for(int i=0;i<TEST_ACTORS;i++)if(object==arena_actor(i))return i;
+ return -1;
+}
+static void arena_health(void *object,void *field,void *out) {
+ int index=arena_index(object);
+ assert(index>=0);
+ if(field==vacuum.health_field)memcpy(out,&object,sizeof(object));
+ else {
+  assert(field==vacuum.alive_field);
+  bool alive=index!=TEST_DEAD&&(index!=TEST_PLAYER||arena.player_alive);
+  memcpy(out,&alive,sizeof(alive));
+ }
+}
+static void *arena_unbox(void *box){return box;}
+static void *arena_invoke(const void *method,void *object,void **args,bool *ok) {
+ *ok=true;
+ if(method==vacuum.instance){arena.reads++;return (void*)40;}
+ if(method==vacuum.active_player){assert(object==(void*)40);return player;}
+ if(method==vacuum.monsters)return list_object;
+ if(method==(void*)220){count_box.value=(unsigned)arena.count;return &count_box;}
+ if(method==(void*)221){
+  int i=*(int32_t*)args[0];
+  assert(i>=0&&i<arena.count);
+  return arena_actor(arena.actors[i]);
+ }
+ if(method==vacuum.transform)return object;
+ if(method==vacuum.position){
+  int index=arena_index(object);
+  assert(index>=0);
+  return arena.positions[index];
+ }
+ if(method==vacuum.scalar){arena.radius=*(int32_t*)args[0];return &arena.radius;}
+ if(method==aura.distance){
+  if(arena.fail_distance){*ok=false;return NULL;}
+  const double *left=args[0],*right=args[1];
+  assert(left[0]==right[0]);
+  double diff=left[1]-right[1];
+  arena.distance=diff<0?-diff:diff;
+  return &arena.distance;
+ }
+ if(method==aura.within){
+  arena.bool_box=*(double*)args[0]<=*(double*)args[1];
+  return &arena.bool_box;
+ }
+ assert(method==aura.kill);
+ int index=arena_index(object);
+ assert(index>=0);
+ arena.attempts[index]++;
+ assert(args[0]==player&&!args[1]&&*(uint32_t*)args[2]==0&&!args[3]);
+ assert(*(bool*)args[4]&&!args[5]&&*(bool*)args[6]);
+ if(!arena.refuse_kill){
+  int i=0;
+  while(i<arena.count&&arena.actors[i]!=index)i++;
+  assert(i<arena.count);
+  arena.count--;
+  memmove(arena.actors+i,arena.actors+i+1,(size_t)(arena.count-i)*sizeof(arena.actors[0]));
+ }
+ arena.bool_box=!arena.refuse_kill;
+ return &arena.bool_box;
+}
 static void ev_read(void *object,void *field,void *out) {
  if(field==(void*)10001)memcpy(out,&evskill.energy,8);
  else if(field==(void*)10002)memcpy(out,&evskill.maximum,8);
@@ -49,16 +123,17 @@ void *find_class(const char *ns,const char *name){(void)ns;(void)name;return NUL
 bool type_matches(const void *t,const char *expected){(void)t;(void)expected;return false;}
 const void *find_method(void *k,const char *n,const char *r,int c,const char *const*p,bool s){(void)r;(void)c;(void)p;(void)s;if(evtest){if(!strcmp(n,"get_Values"))return (void*)901;if(!strcmp(n,"get_Count"))return (void*)902;if(!strcmp(n,"CopyTo"))return (void*)903;if(!strcmp(n,"GetValue"))return (void*)904;}if(k==(void*)5&&!strcmp(n,"get_Count"))return (void*)220;if(k==(void*)5&&!strcmp(n,"get_Item"))return (void*)221;return NULL;}
 void *find_field(void*k,const char*n,const char*t,bool s){(void)k;(void)n;(void)t;(void)s;return NULL;}
-static void *object_class(void *object){if(object==&evskill)return (void*)77;if(object==player)return player_class;if(object==monster||object==dead_monster)return monster_class;if(object==&id_box||object==&count_box)return (void*)4;if(object==list_object)return (void*)5;return (void*)3;}
+static void *object_class(void *object){if(arena.active&&object==&arena.bool_box)return (void*)6;if(arena.active&&(object==(void*)22||object==(void*)23))return monster_class;if(object==&evskill)return (void*)77;if(object==player)return player_class;if(object==monster||object==dead_monster)return monster_class;if(object==&id_box||object==&count_box)return (void*)4;if(object==list_object)return (void*)5;return (void*)3;}
 static bool assignable(void *a,void*b){return a==b;}
 bool is_player(void *object){return object&&api.class_is_assignable_from(player_class,api.object_get_class(object));}
 bool is_monster(void *object){return object&&api.class_is_assignable_from(monster_class,api.object_get_class(object));}
-static int32_t value_size(void*k,uint32_t*a){*a=8;return k==(void*)4?4:box_size;}
+static int32_t value_size(void*k,uint32_t*a){*a=8;return k==(void*)6?1:k==(void*)4?4:box_size;}
 static void *unbox(void *box){return &((struct Box*)box)->value;}
 static void static_value(void *field,void*out){(void)field;memcpy(out,&weapon,sizeof(weapon));}
 static void field_value(void*object,void*field,void*out){if(field==(void*)400){void*health=object==monster?(void*)90:(void*)91;memcpy(out,&health,sizeof(health));}else{assert(field==(void*)401);bool alive=object==(void*)90;memcpy(out,&alive,sizeof(alive));}}
 void *invoke(const void *method,void*object,void**args,bool*ok){
  *ok=true;
+ if(arena.active)return arena_invoke(method,object,args,ok);
  if(method==(void*)900)return &evzero;
  if(evtest&&method==event.sync){assert(object==(void*)2444&&args[0]==&evskill);evsync++;return NULL;}
  if(method==(void*)901)return (void*)2222;
@@ -111,6 +186,53 @@ static void reset(void){
  group_count=1;groups[0].entry_calls=groups[0].null_methods=0;groups[0].sample_method=NULL;
  api.object_get_class=object_class;api.class_is_assignable_from=assignable;api.class_value_size=value_size;api.object_unbox=unbox;api.field_static_get_value=static_value;api.field_get_value=field_value;
 }
+static void arena_tick(void) {
+ uint64_t drive_args[1]={80};
+ mock_ticks+=1000;
+ enter_frame_hook(NULL,&mi_drive,drive_args);
+}
+static void aura_tests(void) {
+ reset();
+ assert(aura_radius==3);
+ enter_frame_original=frame_original;
+ aura.distance=(void*)301;aura.within=(void*)302;aura.kill=(void*)303;
+ arena.active=true;arena.count=TEST_ACTORS;arena.player_alive=true;
+ for(int i=0;i<TEST_ACTORS;i++){
+  arena.actors[i]=i;arena.positions[i][0]=11;arena.positions[i][1]=-9;
+ }
+ arena.positions[TEST_NEAR][1]-=2;
+ arena.positions[TEST_EDGE][1]+=3;
+ arena.positions[TEST_FAR][1]+=4;
+ api.field_get_value=arena_health;api.object_unbox=arena_unbox;
+ arena_tick();
+ assert(!arena.reads&&arena.count==TEST_ACTORS);
+ feature_flags[KILL_AURA]=1;capabilities[KILL_AURA]=0;
+ arena_tick();assert(!arena.reads);
+ capabilities[KILL_AURA]=1;
+ aura_radius=11;arena_tick();assert(arena.count==TEST_ACTORS);
+ aura_radius=0;arena_tick();assert(arena.count==TEST_ACTORS);
+ aura_radius=3;
+ arena.player_alive=false;arena_tick();assert(arena.count==TEST_ACTORS);
+ arena.player_alive=true;arena.fail_distance=true;
+ arena_tick();assert(arena.count==TEST_ACTORS);
+ arena.fail_distance=false;
+ arena_tick();
+ assert(arena.count==TEST_ACTORS-2);
+ assert(arena.attempts[TEST_NEAR]==1&&arena.attempts[TEST_EDGE]==1);
+ assert(!arena.attempts[TEST_FAR]&&!arena.attempts[TEST_DEAD]);
+ assert(!arena.attempts[TEST_PLAYER]&&!arena.attempts[TEST_PROP]);
+ assert(frame_actions[KILL_AURA]==2);
+ int reads=arena.reads;
+ uint64_t drive_args[1]={80};
+ enter_frame_hook(NULL,&mi_drive,drive_args);assert(arena.reads==reads);
+ aura_radius=4;arena.refuse_kill=true;
+ arena_tick();assert(arena.attempts[TEST_FAR]==1&&frame_actions[KILL_AURA]==2);
+ arena.refuse_kill=false;
+ arena_tick();assert(arena.attempts[TEST_FAR]==2&&frame_actions[KILL_AURA]==3);
+ arena_tick();assert(arena.attempts[TEST_FAR]==2);
+ arena.active=false;aura_radius=3;reset();count_box.value=3;
+ puts("PASS aura radius boundaries, live list removal, player/dead/prop exclusion, cooldown, disabled state and rejected kills");
+}
 static int hook_creates,hook_enables;
 static MH_STATUS create_status=MH_ERROR_UNSUPPORTED_FUNCTION,enable_status=MH_ERROR_MEMORY_PROTECT;
 MH_STATUS WINAPI MH_Initialize(void){return MH_OK;}
@@ -135,7 +257,7 @@ static void startup_failure_tests(void){
  for(int i=0;i<FEATURE_COUNT;i++)assert(!feature_flags[i]&&!capabilities[i]);
  char report[1024];int n=startup_report_format(report,sizeof(report),SV_FRAME_PROFILE_MISMATCH,1,1,0,0,0);
  assert(n>0&&(size_t)n<sizeof(report));assert(strstr(report,"Startup: FRAME_PROFILE_MISMATCH"));
- assert(strstr(report,"allowlist: matched"));assert(strstr(report,"Player signatures ready: 0/5"));
+ assert(strstr(report,"allowlist: matched"));assert(strstr(report,"Player signatures ready: 0/6"));
  char small[8];volatile size_t small_size=sizeof(small);assert(startup_report_format(small,small_size,-1,0,0,0,0,0)>=(int)sizeof(small));
  assert(small[7]==0&&!strcmp(startup_code_name(-1),"UNKNOWN"));
  free(image);puts("PASS startup class/prologue/create/enable failures stay distinct and fail closed; bounded report");
@@ -231,6 +353,7 @@ int main(void){
  feature_flags[MOB_VACUUM]=1;mock_ticks=2000;uint64_t drive_args[1]={80};
  enter_frame_hook(NULL,&mi_drive,drive_args);assert(moves==2&&syncs==2&&frame_method==&mi_drive);
  puts("PASS vacuum processing from internal frame before original allocation");
+ aura_tests();
  memset(&event,0,sizeof(event));event.skill_class=(void*)77;
  event.current_energy=(void*)10001;event.maximum_energy=(void*)10002;event.cooldown=(void*)10003;event.score=(void*)10004;event.dictionary=(void*)10005;
  event.full=&evfull;event.update=&evupdate;event.sync=&evsync_method;event.add_score=&evscore_method;event.zero=(void*)900;

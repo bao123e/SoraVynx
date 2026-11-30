@@ -1,5 +1,11 @@
 # SoraVynx release notes
 
+## 1.3.6-aura-preview.1
+
+- Added Kill Aura under Player on Windows. It targets living monsters within a configurable radius of the active character. The default radius is 3 and the supported range is 1–10.
+- Toggle Kill Aura with Ctrl+Alt+6 or assign a shortcut under Keybinds. Existing custom shortcuts retain their assignments. If a prior assignment already uses Ctrl+Alt+6, choose another shortcut for Kill Aura.
+- Kill Aura starts disabled and becomes available when the runtime recognizes the required combat methods. In-game behavior still requires verification.
+
 ## 1.1.0-preview.10
 
 - Pause Shop work as requested: clear and persist its USE bit, lock the Shop row to SKIP and remove the Shop command from the runtime resource.

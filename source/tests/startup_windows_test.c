@@ -23,14 +23,24 @@ int main(void){
  copy_startup_report(window);assert(dialogs==1);assert(OpenClipboard(window));
  HGLOBAL memory=GetClipboardData(CF_TEXT);assert(memory);const char *text=GlobalLock(memory);assert(text);
  assert(strstr(text,"Startup: FRAME_PROFILE_MISMATCH"));assert(strstr(text,"allowlist: matched"));
- assert(strstr(text,"Player signatures ready: 0/5"));assert(strstr(text,"Event signatures ready: 0/3"));
+ assert(strstr(text,"Player signatures ready: 0/6"));assert(strstr(text,"Event signatures ready: 0/3"));
  assert(!strstr(text,"issuer-private")&&!strstr(text,"C:\\"));
  GlobalUnlock(memory);CloseClipboard();
+ HWND aura=CreateWindowW(L"BUTTON",L"",WS_CHILD,0,0,200,40,window,(HMENU)(INT_PTR)(100+KILL_AURA),NULL,NULL);
+ HWND radius=CreateWindowW(L"EDIT",L"3",WS_CHILD|ES_NUMBER,0,0,80,36,window,(HMENU)(INT_PTR)AURA_RADIUS_EDIT,NULL,NULL);
+ assert(aura&&radius);checks[KILL_AURA]=aura;
+ init_state=1;capabilities[KILL_AURA]=0;refresh_status();
+ assert(!IsWindowEnabled(aura)&&!IsWindowEnabled(radius));
+ capabilities[KILL_AURA]=1;refresh_status();
+ assert(IsWindowEnabled(aura)&&IsWindowEnabled(radius));
+ GetWindowTextW(aura,label,256);assert(wcsstr(label,L"Kill Aura")&&wcsstr(label,L"radius 3 / 1 - 10"));
+ feature_flags[KILL_AURA]=1;disable_all();assert(feature_flags[KILL_AURA]==0);
  assert(feature_hotkey_command(21)==100+GOD_MODE);
  assert(feature_hotkey_command(25)==100+MOB_VACUUM);
  assert(feature_hotkey_command(29)==437&&feature_hotkey_command(31)==200);
  assert(feature_hotkey_command(30)==0); /* Mark key can never dispatch a claim click. */
- assert(feature_hotkey_command(19)==0&&feature_hotkey_command(32)==0);
+ assert(feature_hotkey_command(32)==100+KILL_AURA);
+ assert(feature_hotkey_command(19)==0&&feature_hotkey_command(33)==0);
  /* Custom combinations round-trip through native hotkey controls and one INI value. */
  struct SvKey keys[SV_KEY_COUNT],loaded[SV_KEY_COUNT];sv_key_defaults(keys);
  assert(sv_key_validate(keys)==-1);keys[2]=keys[1];assert(sv_key_validate(keys)==2);sv_key_defaults(keys);
@@ -41,6 +51,13 @@ int main(void){
  HWND field=CreateWindowExW(0,HOTKEY_CLASSW,L"",WS_CHILD,0,0,200,30,window,NULL,NULL,NULL);assert(field);
  SendMessageW(field,HKM_SETHOTKEY,sv_key_word(keys[1]),0);decoded=sv_key_from_word((WORD)SendMessageW(field,HKM_GETHOTKEY,0,0));assert(decoded.key==keys[1].key&&decoded.mod==keys[1].mod);
  wchar_t temporary[MAX_PATH],config[MAX_PATH];assert(GetTempPathW(MAX_PATH,temporary));assert(GetTempFileNameW(temporary,L"svk",0,config));
+ /* A custom action already using Ctrl+Alt+6 must survive migration. */
+ assert(WritePrivateProfileStringW(L"Hotkeys",L"Bindings",L"112:0,54:3,50:3,51:3,52:3,53:3,117:0,118:0,119:0,57:3,120:0,48:3",config));
+ assert(sv_key_load(config,loaded)&&loaded[1].key=='6'&&loaded[1].mod==3);
+ assert(!loaded[SV_KEY_AURA].key&&!loaded[SV_KEY_AURA].mod);
+ assert(WritePrivateProfileStringW(L"Hotkeys",L"Bindings",L"112:0,49:3,50:3,51:3,52:3,53:3,117:0,118:0,119:0,57:3,120:0,48:3",config));
+ assert(sv_key_load(config,loaded)&&loaded[SV_KEY_AURA].key=='6'&&loaded[SV_KEY_AURA].mod==(MOD_CONTROL|MOD_ALT));
+ keys[SV_KEY_AURA]=(struct SvKey){VK_F23,MOD_ALT};
  assert(sv_key_save(config,keys)&&sv_key_load(config,loaded)&&!memcmp(keys,loaded,sizeof(keys)));
  /* An external registration blocks Save, restores old choices, and does not change disk. */
  memcpy(sv_keys,keys,sizeof(keys));struct SvKey pending[SV_KEY_COUNT];memcpy(pending,keys,sizeof(pending));pending[1].mod=MOD_ALT|MOD_CONTROL|MOD_SHIFT;

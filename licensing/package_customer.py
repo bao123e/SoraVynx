@@ -13,12 +13,13 @@ if os.environ.get('GITHUB_ACTIONS')=='true':
  metadata['verification_run']='https://github.com/'+os.environ['GITHUB_REPOSITORY']+'/actions/runs/'+os.environ['GITHUB_RUN_ID']
 metadata['gameplay_verified']=False
 out=Path(os.environ.get('RUNNER_TEMP',build));archive=out/('SoraVynx-'+metadata['version']+'-win64.zip')
-readme="""SoraVynx — selected daily steps preview
+readme="""SoraVynx — Windows
 
 Giải nén TOÀN BỘ ZIP, giữ thư mục automation/commission.ps1 cạnh EXE/DLL. Không sửa file script; tool kiểm tra nó khớp binary.
 Thoát game/tool cũ, mở cặp mới bằng key hiện tại. Menu ẩn khi khởi động; dùng phím menu đã chọn (mặc định F1) mở menu cố định giữa cửa sổ game. Vào màn chính và chờ READY.
 Custom Keybinds: mở menu -> Keybinds -> bấm ô của chức năng -> nhấn phím hoặc tổ hợp Ctrl/Alt/Shift -> Save. Cancel bỏ thay đổi; Reset defaults chỉ đặt lại các ô, cần Save mới áp dụng. Backspace xóa một phím (không được xóa phím mở menu). Lưu vào [Hotkeys] Bindings trong config.ini cạnh tool, dùng lại khi mở tool lần sau. Phím trùng trong tool hoặc ứng dụng khác đang dùng sẽ báo lỗi và giữ nguyên bộ cũ. Giữ config.ini khi chuyển sang thư mục bản mới nếu muốn giữ lựa chọn.
-Mặc định lần đầu: F1 menu/dừng Auto, F6/F7/F8 Event, F9 đánh dấu điểm; Ctrl+Alt+1..5 Player; Ctrl+Alt+9 Daily; Ctrl+Alt+0 tắt tất cả. Đây là giá trị mặc định, mỗi chức năng đều đổi được trong Keybinds.
+Phím mặc định gồm F1 mở menu/dừng Auto, F6/F7/F8 cho Event, F9 đánh dấu điểm, Ctrl+Alt+1..6 cho Player, Ctrl+Alt+9 cho Daily và Ctrl+Alt+0 để tắt tất cả.
+Mở Player → Kill Aura để tự động hạ quái còn sống trong bán kính quanh nhân vật đang điều khiển. Bán kính mặc định 3, cho phép chỉnh từ 1 đến 10. Bật/tắt bằng Ctrl+Alt+6 hoặc đổi tổ hợp trong Keybinds → Player: Kill Aura rồi bấm Save. Nếu tổ hợp này đã gán cho chức năng cũ, hãy chọn phím khác cho Kill Aura. Đây là tính năng thử nghiệm và chưa được xác nhận trong trận thực tế.
 Auto chờ hai lần nhận diện khớp nhau trước khi bấm, chờ chuyển màn tối đa 30 giây và giới hạn toàn lượt 6 phút. Không tự bấm lại xác nhận Upgrade khi lag. Nếu game vẫn không đáp ứng thì dừng và báo lỗi.
 Trước khi Inspect: đóng OK của hộp lỗi, ẩn menu bằng phím đã chọn, đưa game lên trước; hộp lỗi có thể che số cấp dù vẫn đọc được giá. Không tiếp tục lượt nâng cũ có nguyên liệu đang chọn: về Home rồi chạy lượt mới.
 Auto Daily -> chọn USE/SKIP cho Upgrade Disc once, Upgrade Trekker once, Interact with home Trekker, Dispatch 1 commission -> Run selected daily steps. Không cần F9.

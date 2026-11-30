@@ -6,13 +6,15 @@ SoraVynx is a Windows x64 toolkit for Stella Sora, with an experimental Android 
 
 ## Windows
 
-**[Tải tool Windows mới nhất](https://github.com/bao123e/SoraVynx/releases/download/v1.2.1-startup-preview.1/SoraVynx-1.2.1-startup-preview.1-win64.zip)** · [Release](https://github.com/bao123e/SoraVynx/releases/tag/v1.2.1-startup-preview.1) · [Source & build](source/README.vi.md)
+**[Các bản Windows để tải](https://github.com/bao123e/SoraVynx/releases)** · [Mã nguồn và cách build](source/README.vi.md)
+
+Trong bản thử nghiệm **1.3.6-aura-preview.1**, vào **Player → Kill Aura** để tự động hạ quái còn sống trong bán kính quanh nhân vật đang điều khiển. Bán kính mặc định **3**, chỉnh được từ **1 đến 10**. Dùng **Ctrl+Alt+6** để bật/tắt, hoặc vào **Keybinds → Player: Kill Aura** để gán phím khác rồi bấm **Save**. Dòng này chỉ bật được khi tool nhận diện đủ thành phần chiến đấu. Hiệu quả trong trận thực tế còn chờ xác nhận.
 
 **Game 2.1.0:** chủ tool đã gửi báo cáo READY, Player 5/5, Event 3/3 và xác nhận **cả 5 chức năng Player hoạt động**. Event chỉ mới khớp chữ ký, **chưa thử gameplay vì sự kiện đã kết thúc**; chờ event mới để kiểm tra. Auto Daily chưa được xác nhận. [Bản ghi kiểm chứng và SHA256](source/verification.json).
 
 **Key truy cập:** nhập key ngẫu nhiên 15 ký tự đã được cấp để vào tool; cần Internet khi xác thực. Bản mới dùng nguyên bộ khóa ký hiện tại, không yêu cầu tạo lại key hay chạy lại Setup-Issuer. Repo chỉ chứa public key; private PEM/token bot không được đưa lên GitHub. [Bộ tạo key/bot dành cho chủ tool](https://github.com/bao123e/SoraVynx/releases/tag/license-owner-tools-v0.4.0) · [Hướng dẫn](licensing/README.vi.md).
 
-- **Player:** God Mode, Damage x2–x50, No Cooldown, Unlimited Energy, Mob Vacuum.
+- **Player:** God Mode, Damage x2–x50, No Cooldown, Unlimited Energy, Mob Vacuum và Kill Aura (thử nghiệm).
 - **Event:** cooldown/energy riêng và Score x2–x100.
 - **Custom BG:** PNG/JPG/BMP, Fit/Fill, opacity ảnh/bảng/nút riêng.
 - **Auto Daily — tích hợp một phần:** Shop được đặt cố định **SKIP** theo yêu cầu. Nút thử nghiệm mới **Tower reward / status** gửi một yêu cầu nhận thưởng ngày Tyrant’s Tower. Chưa tự chạy cả chuỗi nhiệm vụ.
@@ -21,7 +23,7 @@ SoraVynx is a Windows x64 toolkit for Stella Sora, with an experimental Android 
 
 Giao diện bo góc, logo SoraVynx và font **Be Vietnam Pro** nhúng sẵn. Không đánh số menu; không tạo log.
 
-Đóng game, chạy **SoraVynx.exe** và chọn **StellaSora.exe**. Giữ **SoraVynx.Runtime.dll** cạnh EXE; không trộn với bản cũ. **Menu ẩn khi vào game; F1 hiện/ẩn tại giữa cửa sổ game.** Nút **Keybinds** cho phép tự gán phím từng chức năng, **Save / Cancel / Reset defaults**, lưu lại trong `config.ini` và kiểm tra phím trùng. Các phím dưới đây là mặc định, đều đổi được. **Ctrl+Alt+1…5** bật/tắt năm chức năng Player, **Ctrl+Alt+9** chạy/dừng Auto Daily đã chọn, **Ctrl+Alt+0** tắt tất cả. **X/Alt+F4** tắt tính năng rồi ẩn. **F6/F7/F8** điều khiển event.
+Đóng game, chạy **SoraVynx.exe** và chọn **StellaSora.exe**. Giữ **SoraVynx.Runtime.dll** cạnh EXE; không trộn với bản cũ. **Menu ẩn khi vào game; F1 hiện/ẩn tại giữa cửa sổ game.** Nút **Keybinds** cho phép tự gán phím từng chức năng, **Save / Cancel / Reset defaults**, lưu lại trong `config.ini` và kiểm tra phím trùng. Các phím dưới đây là mặc định, đều đổi được. **Ctrl+Alt+1…6** bật/tắt sáu chức năng Player, **Ctrl+Alt+9** chạy/dừng Auto Daily đã chọn, **Ctrl+Alt+0** tắt tất cả. **X/Alt+F4** tắt tính năng rồi ẩn. **F6/F7/F8** điều khiển event.
 
 Repo chính thức: **[bao123e/SoraVynx](https://github.com/bao123e/SoraVynx)**. Repo chứa đầy đủ EXE, DLL, giấy phép và thư mục source; ZIP chỉ ở Releases.
 

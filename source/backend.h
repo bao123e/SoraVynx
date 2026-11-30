@@ -2,9 +2,9 @@
 #pragma once
 #include "api.h"
 #include "startup_status.h"
-enum Feature { INSTANT_BREAK, GOD_MODE, MULTI_HIT, NO_COOLDOWN, UNLIMITED_ENERGY, MOB_VACUUM, FEATURE_COUNT };
+enum Feature { INSTANT_BREAK, GOD_MODE, MULTI_HIT, NO_COOLDOWN, UNLIMITED_ENERGY, MOB_VACUUM, KILL_AURA, FEATURE_COUNT };
 extern volatile LONG feature_flags[FEATURE_COUNT], capabilities[FEATURE_COUNT];
-extern volatile LONG multi_count, vacuum_distance;
+extern volatile LONG multi_count, vacuum_distance, aura_radius;
 bool initialize_backend(void);
 enum StartupCode backend_startup_error(void);
 int backend_hook_status(void);

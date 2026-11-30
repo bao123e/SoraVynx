@@ -1,7 +1,7 @@
 101 ICON "brand.ico"
 1 VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION 1,3,6,0
+PRODUCTVERSION 1,3,6,0
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -11,8 +11,8 @@ BEGIN
   BEGIN
    VALUE "FileDescription", "SoraVynx - Stella Sora Toolkit\0"
    VALUE "ProductName", "SoraVynx\0"
-   VALUE "FileVersion", "1.1.0\0"
-   VALUE "ProductVersion", "1.1.0-preview.10\0"
+   VALUE "FileVersion", "1.3.6\0"
+   VALUE "ProductVersion", "1.3.6-aura-preview.1\0"
    VALUE "OriginalFilename", "SoraVynx.exe\0"
   END
  END

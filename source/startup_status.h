@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#define SV_BUILD_VERSION "1.3.5-custom-keys-preview.1"
+#define SV_BUILD_VERSION "1.3.6-aura-preview.1"
 enum StartupCode {
  SV_STARTING, SV_WAIT_MODULE, SV_WAIT_DOMAIN, SV_WAIT_HOTFIX, SV_BIND_BACKEND,
  SV_READY, SV_DUPLICATE_RUNTIME, SV_MODULE_TIMEOUT, SV_BINARY_CHECK_FAILED,
@@ -31,7 +31,7 @@ static inline int startup_report_format(char *out,size_t size,int code,int binar
   "SoraVynx compatibility report v1\r\nBuild: " SV_BUILD_VERSION "\r\n"
   "Startup: %s\r\nGameAssembly SHA256 allowlist: %s\r\n"
   "Hotfix image: %s\r\nMinHook status: %d\r\n"
-  "Player signatures ready: %d/5\r\nEvent signatures ready: %d/3\r\n"
+  "Player signatures ready: %d/6\r\nEvent signatures ready: %d/3\r\n"
   "Gameplay effects: unverified\r\nNo key, account or path included. No log file created.\r\n",
   startup_code_name(code),binary_check==1?"matched":binary_check<0?"failed":"not checked",
   hotfix?"found":"not found",hook_status,player,events);

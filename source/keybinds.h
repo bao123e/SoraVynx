@@ -1,16 +1,17 @@
 /* SPDX-License-Identifier: AGPL-3.0-or-later */
 #pragma once
 #include <commctrl.h>
-#define SV_KEY_COUNT 12
+#define SV_KEY_AURA 12
+#define SV_KEY_COUNT (SV_KEY_AURA + 1)
 #define SV_KEY_FIRST 20
 struct SvKey {UINT key,mod;};
 static struct SvKey sv_keys[SV_KEY_COUNT];
 static unsigned sv_key_registered;
 static bool sv_keys_editing;
-static const wchar_t *sv_key_labels[SV_KEY_COUNT]={L"Show / hide menu + stop Auto",L"Player: God Mode",L"Player: Damage Multiplier",L"Player: No Cooldown",L"Player: Unlimited Energy",L"Player: Mob Vacuum",L"Event: No Cooldown",L"Event: Unlimited Energy",L"Event: Score Multiplier",L"Run / stop selected Daily",L"Mark manual claim point",L"Disable all"};
+static const wchar_t *sv_key_labels[SV_KEY_COUNT]={L"Show / hide menu + stop Auto",L"Player: God Mode",L"Player: Damage Multiplier",L"Player: No Cooldown",L"Player: Unlimited Energy",L"Player: Mob Vacuum",L"Event: No Cooldown",L"Event: Unlimited Energy",L"Event: Score Multiplier",L"Run / stop selected Daily",L"Mark manual claim point",L"Disable all",L"Player: Kill Aura"};
 static void sv_key_defaults(struct SvKey *keys){
- const UINT codes[]={VK_F1,'1','2','3','4','5',VK_F6,VK_F7,VK_F8,'9',VK_F9,'0'};
- for(int i=0;i<SV_KEY_COUNT;i++){keys[i].key=codes[i];keys[i].mod=(i>=1&&i<=5)||i==9||i==11?MOD_CONTROL|MOD_ALT:0;}
+ const UINT codes[]={VK_F1,'1','2','3','4','5',VK_F6,VK_F7,VK_F8,'9',VK_F9,'0','6'};
+ for(int i=0;i<SV_KEY_COUNT;i++){keys[i].key=codes[i];keys[i].mod=(i>=1&&i<=5)||i==9||i==11||i==SV_KEY_AURA?MOD_CONTROL|MOD_ALT:0;}
 }
 /* Returns the offending row, or -1. Menu must always have an accessible key. */
 static int sv_key_validate(const struct SvKey *keys){
@@ -37,8 +38,21 @@ static bool sv_key_load(const wchar_t *path,struct SvKey *keys){
  wchar_t *cursor=raw;
  for(int i=0;i<SV_KEY_COUNT;i++){
   wchar_t *end;unsigned long key=wcstoul(cursor,&end,10);if(end==cursor||*end!=L':')return false;cursor=end+1;
-  unsigned long mod=wcstoul(cursor,&end,10);if(end==cursor||*end!=(i==SV_KEY_COUNT-1?0:L','))return false;
-  if(key>254||mod>7)return false;keys[i].key=(UINT)key;keys[i].mod=(UINT)mod;cursor=*end?end+1:end;
+  unsigned long mod=wcstoul(cursor,&end,10);
+  if(end==cursor||key>254||mod>7)return false;
+  keys[i]=(struct SvKey){(UINT)key,(UINT)mod};
+  if(!*end){
+   if(i==SV_KEY_AURA-1){
+    /* v1.3.5 stored exactly twelve pairs. Never take a previous action's key. */
+    keys[SV_KEY_AURA]=(struct SvKey){'6',MOD_CONTROL|MOD_ALT};
+    for(int j=0;j<SV_KEY_AURA;j++)
+     if(keys[j].key==keys[SV_KEY_AURA].key&&keys[j].mod==keys[SV_KEY_AURA].mod)
+      keys[SV_KEY_AURA]=(struct SvKey){0,0};
+   }else if(i!=SV_KEY_COUNT-1)return false;
+   break;
+  }
+  if(*end!=L','||i==SV_KEY_COUNT-1)return false;
+  cursor=end+1;
  }return sv_key_validate(keys)<0;
 }
 static bool sv_key_save(const wchar_t *path,const struct SvKey *keys){
@@ -100,7 +114,7 @@ static void sv_key_show(HWND owner,HMODULE module,const wchar_t *path){
   HWND label=CreateWindowW(L"STATIC",sv_key_labels[i],WS_CHILD|WS_VISIBLE,18,68+34*i,300,26,dialog,NULL,module,NULL);SendMessageW(label,WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),TRUE);
   d.controls[i]=CreateWindowExW(WS_EX_CLIENTEDGE,HOTKEY_CLASSW,L"",WS_CHILD|WS_VISIBLE|WS_TABSTOP,326,64+34*i,270,27,dialog,(HMENU)(INT_PTR)(100+i),module,NULL);SendMessageW(d.controls[i],WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),TRUE);
  }
- const wchar_t *names[]={L"Save",L"Cancel",L"Reset defaults"};for(int i=0;i<3;i++){HWND b=CreateWindowW(L"BUTTON",names[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP,18+198*i,500,182,34,dialog,(HMENU)(INT_PTR)(i+1),module,NULL);SendMessageW(b,WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),TRUE);}
+ const wchar_t *names[]={L"Save",L"Cancel",L"Reset defaults"};for(int i=0;i<3;i++){HWND b=CreateWindowW(L"BUTTON",names[i],WS_CHILD|WS_VISIBLE|WS_TABSTOP,18+198*i,516,182,34,dialog,(HMENU)(INT_PTR)(i+1),module,NULL);SendMessageW(b,WM_SETFONT,(WPARAM)GetStockObject(DEFAULT_GUI_FONT),TRUE);}
  sv_key_dialog_fill(&d,sv_keys);sv_keys_editing=true;sv_key_unregister(owner);EnableWindow(owner,FALSE);ShowWindow(dialog,SW_SHOW);SetForegroundWindow(dialog);SetFocus(d.controls[0]);
  MSG msg;while(!d.done&&IsWindow(owner)){BOOL result=GetMessageW(&msg,NULL,0,0);if(result<=0){if(result==0)PostQuitMessage((int)msg.wParam);break;}if(!IsDialogMessageW(dialog,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}
  if(IsWindow(dialog))DestroyWindow(dialog);EnableWindow(owner,TRUE);sv_keys_editing=false;

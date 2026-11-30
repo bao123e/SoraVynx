@@ -40,7 +40,10 @@ static HFONT body_font,button_font,title_font,section_font,daily_font;
 static HDC background_dc;static HBITMAP background_bitmap;
 static HGDIOBJ background_original;
 static volatile LONG init_state,startup_code=SV_STARTING,binary_check,hotfix_found,startup_hook_status;
-static const wchar_t *labels[FEATURE_COUNT]={L"Instant Break",L"God Mode",L"Damage Multiplier",L"No Cooldown",L"Unlimited Energy",L"Mob Vacuum"};
+static const wchar_t *labels[FEATURE_COUNT]={L"Instant Break",L"God Mode",L"Damage Multiplier",L"No Cooldown",L"Unlimited Energy",L"Mob Vacuum",L"Kill Aura"};
+static const int player_features[]={GOD_MODE,MULTI_HIT,NO_COOLDOWN,UNLIMITED_ENERGY,MOB_VACUUM,KILL_AURA};
+#define PLAYER_ROW_COUNT (sizeof(player_features)/sizeof(player_features[0]))
+enum { AURA_RADIUS_EDIT=207 };
 /* Release build: diagnostics do not create files. */
 void log_line(const char *format,...){(void)format;}
 static bool verify_game(HMODULE game) {
@@ -113,7 +116,7 @@ static void copy_startup_report(HWND owner) {
  LONG state=read_atomic(&init_state);
  if(!state){MessageBoxW(owner,L"Still connecting. Enter the game main menu and wait for startup to finish.",L"SoraVynx",MB_OK|MB_ICONINFORMATION);return;}
  int player=0,events=0;
- if(state==1){for(int i=0;i<FEATURE_COUNT;i++)if(read_atomic(&capabilities[i]))player++;for(int i=0;i<3;i++)if(read_atomic(&event_ready[i]))events++;}
+ if(state==1){for(size_t row=0;row<PLAYER_ROW_COUNT;row++)if(read_atomic(&capabilities[player_features[row]]))player++;for(int i=0;i<3;i++)if(read_atomic(&event_ready[i]))events++;}
  char report[1024];
  int n=startup_report_format(report,sizeof(report),(int)read_atomic(&startup_code),(int)read_atomic(&binary_check),(int)read_atomic(&hotfix_found),(int)read_atomic(&startup_hook_status),player,events);
  if(n<0||(size_t)n>=sizeof(report))return;
@@ -139,7 +142,7 @@ static void refresh_status(void) {
  wchar_t text[256];
  if(state<0)swprintf(text,256,L"Startup stopped: %hs",startup_code_name((int)read_atomic(&startup_code)));
  else if(!state)swprintf(text,256,L"Connecting: %hs / enter the main menu",startup_code_name((int)read_atomic(&startup_code)));
- else swprintf(text,256,L"READY   /   Player %d of 5   /   Event %d of 3",player,events);
+ else swprintf(text,256,L"READY   /   Player %d of %u   /   Event %d of 3",player,(unsigned)PLAYER_ROW_COUNT,events);
  update_text(status_label,text);
  EnableWindow(GetDlgItem(window,433),state!=0);
  if(daily_report){LONG pending=InterlockedCompareExchange(&daily_lua_state,0,0);EnableWindow(daily_report,state==1&&!pending&&!commission_auto.running);update_text(daily_report,pending&&!daily_lua_kind?L"Reading...":L"Lua report");}
@@ -155,6 +158,13 @@ static void refresh_status(void) {
  swprintf(text,256,L"Damage Multiplier  (x%ld / 2 - 50)",(long)read_atomic(&multi_count));update_text(multiplier_hint,text);
  swprintf(text,256,L"Score Multiplier  (x%ld / 2 - 100)",(long)read_atomic(&event_multiplier));update_text(event_hint,text);
  swprintf(text,256,L"Mob Vacuum  (distance %ld / 1 - 10)",(long)read_atomic(&vacuum_distance));update_text(checks[MOB_VACUUM],text);
+ bool aura_available=read_atomic(&capabilities[KILL_AURA])!=0;
+ if(state==1&&!aura_available)update_text(checks[KILL_AURA],L"Kill Aura  (unavailable on this game build)");
+ else {
+  swprintf(text,256,L"Kill Aura  (radius %ld / 1 - 10)",(long)read_atomic(&aura_radius));
+  update_text(checks[KILL_AURA],text);
+ }
+ EnableWindow(GetDlgItem(window,AURA_RADIUS_EDIT),state==1&&aura_available);
 }
 /* Always center on the Unity client owned by this runtime, with monitor fallback. */
 static void panel_position(HWND hwnd,int width,int height,int *x,int *y){
@@ -169,7 +179,7 @@ static void center_panel(HWND hwnd){
  if(x!=r.left||y!=r.top)SetWindowPos(hwnd,NULL,x,y,0,0,SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
 }
 static int feature_hotkey_command(unsigned id){
- static const int commands[]={0,100+GOD_MODE,100+MULTI_HIT,100+NO_COOLDOWN,100+UNLIMITED_ENERGY,100+MOB_VACUUM,300,301,302,437,0,200};
+ static const int commands[]={0,100+GOD_MODE,100+MULTI_HIT,100+NO_COOLDOWN,100+UNLIMITED_ENERGY,100+MOB_VACUUM,300,301,302,437,0,200,100+KILL_AURA};
  return id>=SV_KEY_FIRST&&id<SV_KEY_FIRST+SV_KEY_COUNT?commands[id-SV_KEY_FIRST]:0;
 }
 static bool feature_hotkey_context(HWND hwnd){
@@ -307,9 +317,10 @@ static LRESULT CALLBACK procedure(HWND hwnd,UINT message,WPARAM wp,LPARAM lp) {
    if(valid&&value<=100&&(int)value!=*setting){*setting=(int)value;refresh_background();}
    if(notice==EN_KILLFOCUS)save_background_settings(hwnd);
   }
-  if((id==201||id==202||id==203)&&(notice==EN_CHANGE||notice==EN_KILLFOCUS)){
-   BOOL valid;UINT value=GetDlgItemInt(hwnd,id,&valid,FALSE);UINT minimum=id==202?1:2,maximum=id==202?10:id==203?100:50;
-   volatile LONG *setting=id==201?&multi_count:id==202?&vacuum_distance:&event_multiplier;
+  if((id==201||id==202||id==203||id==AURA_RADIUS_EDIT)&&(notice==EN_CHANGE||notice==EN_KILLFOCUS)){
+   BOOL valid;UINT value=GetDlgItemInt(hwnd,id,&valid,FALSE);BOOL distance=id==202||id==AURA_RADIUS_EDIT;
+   UINT minimum=distance?1:2,maximum=distance?10:id==203?100:50;
+   volatile LONG *setting=id==201?&multi_count:id==202?&vacuum_distance:id==AURA_RADIUS_EDIT?&aura_radius:&event_multiplier;
    if(notice==EN_KILLFOCUS){if(!valid)value=(UINT)read_atomic(setting);if(value<minimum)value=minimum;if(value>maximum)value=maximum;SetDlgItemInt(hwnd,id,value,FALSE);valid=TRUE;}
    if(valid&&value>=minimum&&value<=maximum)InterlockedExchange(setting,(LONG)value);
    refresh_status();
@@ -396,8 +407,17 @@ static DWORD WINAPI run(void *unused) {
  tabs[3]=control(L"BUTTON",L"Auto Daily",BS_OWNERDRAW|WS_TABSTOP,16,320,146,48,403);
  section_title=control(L"STATIC",L"Player",0,208,104,344,32,0);SendMessageW(section_title,WM_SETFONT,(WPARAM)section_font,TRUE);
  section_caption=control(L"STATIC",L"Your core combat toolkit",0,208,140,344,24,0);
- const int visible[]={GOD_MODE,MULTI_HIT,NO_COOLDOWN,UNLIMITED_ENERGY,MOB_VACUUM};
- for(int row=0;row<5;row++){int i=visible[row];int width=i==MULTI_HIT||i==MOB_VACUUM?656:752;checks[i]=page_control(0,L"BUTTON",labels[i],BS_OWNERDRAW|WS_TABSTOP,208,180+58*row,width,48,100+i);EnableWindow(checks[i],FALSE);}
+ for(size_t row=0;row<PLAYER_ROW_COUNT;row++){
+  int feature=player_features[row],y=180+52*(int)row;
+  int edit=feature==MULTI_HIT?201:feature==MOB_VACUUM?202:feature==KILL_AURA?AURA_RADIUS_EDIT:0;
+  checks[feature]=page_control(0,L"BUTTON",labels[feature],BS_OWNERDRAW|WS_TABSTOP,208,y,edit?656:752,46,100+feature);
+  EnableWindow(checks[feature],FALSE);
+  if(edit){
+   const wchar_t *initial=feature==MULTI_HIT?L"2":L"3";
+   HWND field=page_control(0,L"EDIT",initial,WS_BORDER|ES_NUMBER|WS_TABSTOP,872,y+5,88,36,edit);
+   if(edit==AURA_RADIUS_EDIT)EnableWindow(field,FALSE);
+  }
+ }
  page_control(2,L"BUTTON",L"Choose image...",BS_OWNERDRAW|WS_TABSTOP,208,180,248,44,420);
  page_control(2,L"BUTTON",L"Remove",BS_OWNERDRAW|WS_TABSTOP,472,180,144,44,421);
  background_name=page_control(2,L"STATIC",L"No background selected",SS_PATHELLIPSIS,208,240,752,24,0);
@@ -410,8 +430,6 @@ static DWORD WINAPI run(void *unused) {
  background_mode=page_control(2,L"BUTTON",L"Image fit: Full image",BS_OWNERDRAW|WS_TABSTOP,568,368,392,40,422);
  page_control(2,L"STATIC",L"0% = transparent    /    100% = solid. Text stays visible.",0,208,440,752,24,0);
  multiplier_hint=checks[MULTI_HIT];
- page_control(0,L"EDIT",L"2",WS_BORDER|ES_NUMBER|WS_TABSTOP,872,244,88,36,201);
- page_control(0,L"EDIT",L"3",WS_BORDER|ES_NUMBER|WS_TABSTOP,872,418,88,36,202);
  const wchar_t *event_labels[]={L"No Cooldown (R)",L"Unlimited Energy (R)",L"Score Multiplier"};
  for(int i=0;i<3;i++){event_checks[i]=page_control(1,L"BUTTON",event_labels[i],BS_OWNERDRAW|WS_TABSTOP,208,180+58*i,i==2?656:752,48,300+i);EnableWindow(event_checks[i],FALSE);}
  event_hint=event_checks[2];
