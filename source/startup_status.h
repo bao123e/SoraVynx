@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdio.h>
 
-#define SV_BUILD_VERSION "1.2.1-startup-preview.1"
+#define SV_BUILD_VERSION "1.2.2-dorm-preview.1"
 enum StartupCode {
  SV_STARTING, SV_WAIT_MODULE, SV_WAIT_DOMAIN, SV_WAIT_HOTFIX, SV_BIND_BACKEND,
  SV_READY, SV_DUPLICATE_RUNTIME, SV_MODULE_TIMEOUT, SV_BINARY_CHECK_FAILED,
@@ -13,7 +13,7 @@ enum StartupCode {
  SV_FRAME_CREATE_FAILED, SV_FRAME_ENABLE_FAILED, SV_INIT_THREAD_FAILED,
  SV_STARTUP_CODE_COUNT
 };
-static const char *startup_code_name(int code) {
+static inline const char *startup_code_name(int code) {
  static const char *const names[]={
   "STARTING","WAIT_MODULE","WAIT_DOMAIN","WAIT_HOTFIX","BIND_BACKEND",
   "READY","DUPLICATE_RUNTIME","MODULE_TIMEOUT","BINARY_CHECK_FAILED",
@@ -25,7 +25,7 @@ static const char *startup_code_name(int code) {
  return code>=0&&code<SV_STARTUP_CODE_COUNT?names[code]:"UNKNOWN";
 }
 /* Scalar snapshots only: no account, license, addresses or filesystem paths. */
-static int startup_report_format(char *out,size_t size,int code,int binary_check,
+static inline int startup_report_format(char *out,size_t size,int code,int binary_check,
  int hotfix,int hook_status,int player,int events) {
  return snprintf(out,size,
   "SoraVynx compatibility report v1\r\nBuild: " SV_BUILD_VERSION "\r\n"
